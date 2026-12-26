@@ -111,6 +111,12 @@ with contextlib.ExitStack() as stack:
     assert not any(vm[k] for k in ("model", "port", "keychain", "files", "allow",
                                    "simulator", "xcode", "mac_tools", "restore"))
     assert not call("exec", name, "--", "git", "status", "--short")
+    payload = os.urandom(1048577)
+    assert not call("put", name, "upload.bin", input=payload)
+    assert call("pull", name, "upload.bin") == payload
+    assert not (repo / "upload.bin").exists()
+    call("exec", name, "--", "rm", "upload.bin")
+    assert not call("exec", name, "--", "git", "status", "--short")
     assert not call("export", name, "--review")
     assert call("ssh", name, input=b"id -un; pwd; exit\n").splitlines()[-2:] == [b"agent", b"/workspace"]
     assert ("Host grafton-" + name).encode() in call("config", name)

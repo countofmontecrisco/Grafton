@@ -129,14 +129,27 @@ class Grafton(unittest.TestCase):
             self.assertEqual(result.stdout, b'R')
             self.assertEqual(guest('ls', '-A'), b'')
 
-        # A second writer can win after the first writer's existence check.
-        with subprocess.Popen(receiver, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        # Terminate only the disposable guest receiver, after it creates its stage.
+        guest('python3', '-c', """
+import subprocess, sys
+with subprocess.Popen(['sh', '-c', sys.argv[1], 'put', 'target'],
+                      stdin=subprocess.PIPE, stdout=subprocess.PIPE) as receiver:
+    assert receiver.stdout.read(1) == b'R'
+    receiver.terminate()
+    assert receiver.wait(timeout=5) != 0
+""", script)
+        self.assertEqual(guest('ls', '-A'), b'')
+
+        # Keep the first upload open after it has passed the existence check.
+        # The second writer publishes first. The first must fail without a K.
+        with subprocess.Popen([CLI, 'put', name, 'target'], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE) as pending:
-            self.assertTrue(select.select([pending.stdout], [], [], 10)[0])
-            self.assertEqual(pending.stdout.read(1), b'R')
+            pending.stdin.write(b'x' * 2097152)
+            pending.stdin.flush()
             run('put', name, 'target', data=b'winner')
-            out, _ = pending.communicate(b'3\nabc' + end, timeout=15)
-            self.assertNotEqual(pending.returncode, 0)
+            out, err = pending.communicate(timeout=15)
+            self.assertEqual(pending.returncode, 1)
+            self.assertIn(b'failed before confirmation', err)
             self.assertEqual(out, b'')
         self.assertEqual(guest('ls', '-A'), b'target\n')
         self.assertEqual(run('pull', name, 'target'), b'winner')

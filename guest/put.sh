@@ -13,6 +13,7 @@ if test -e "$1" || test -L "$1"; then
 fi
 stage=$(mktemp .grafton-put.XXXXXXXXXX)
 trap 'rm -f -- "$stage"' EXIT
+trap 'exit 1' HUP INT TERM
 printf R
 {
     while :; do

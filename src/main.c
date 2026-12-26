@@ -165,6 +165,13 @@ static void mlx(int n, char **args) {
          strerror(errno));
 }
 
+static void upload_timeout(int signo) {
+    (void)signo;
+    static const char message[] = APP ": Upload timed out. Check the guest file before retrying.\n";
+    (void)write(STDERR_FILENO, message, sizeof message - 1);
+    _exit(1);
+}
+
 // Frame stdin in one pass, including non-seekable pipes. Don't send EOF until
 // the guest has verified the digest and linked the file into the workspace.
 static void put_file(char **args) {
@@ -175,6 +182,7 @@ static void put_file(char **args) {
     close(data[0]);
     close(reply[1]);
     signal(SIGPIPE, SIG_IGN);
+    signal(SIGALRM, upload_timeout);
     char status;
     alarm(60);
     if (!read_all(reply[0], &status, 1) || (status != 'R' && status != 'E'))
@@ -206,6 +214,8 @@ static void put_file(char **args) {
         if (len <= 0 || (size_t)len >= sizeof line || !write_all(data[1], line, (size_t)len) ||
             !write_all(data[1], buf, n))
             fail("Incomplete upload");
+        if (feof(stdin))
+            break;
     }
     free(buf);
     unsigned char digest[CC_SHA256_DIGEST_LENGTH];

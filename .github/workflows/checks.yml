@@ -15,6 +15,7 @@ jobs:
       - run: aarch64-linux-gnu-gcc -Wall -Wextra -Werror -Wformat=2 -O3 -static -s -fstack-protector-strong -Isrc guest/main.c -o relay
       - run: node --check guest/browse.js
       - run: sh -n guest/t3-node.sh
+      - run: sh -n guest/put.sh
       - uses: actions/upload-artifact@v4
         with:
           name: linux-arm64-relay

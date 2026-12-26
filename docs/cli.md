@@ -67,7 +67,9 @@ printf 'hello\n' | grafton put work greeting.txt
 grafton pull work greeting.txt
 ```
 
-`put` streams into a temporary file in the VM. The guest checks the SHA-256 digest against the bytes the Mac read from stdin, then creates the requested filename without overwriting an existing entry. Grafton waits for confirmation before returning success. If the connection breaks during confirmation, check the destination before retrying. A stopped producer can still send a shorter input than you intended. Check its exit status too.
+`put` streams into a temporary file in the VM. The guest checks the SHA-256 digest against the bytes the Mac read from stdin, then creates the requested filename without overwriting an existing entry. Grafton waits for confirmation before returning success. A stopped producer can still send a shorter input than you intended. Check its exit status too.
+
+If confirmation times out or the connection breaks, check the destination before retrying. After a forced shutdown, check `git status --short` inside the project for leftover `.grafton-put.*` files before exporting. Those temporary files may contain partial data.
 
 `pull` refuses a symlink and checks the byte count reported by the guest. File metadata stays behind. Treat downloads as untrusted because a compromised VM can change or misreport its own files.
 

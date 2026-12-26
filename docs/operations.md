@@ -49,7 +49,7 @@ Run these targets from source after setup. Use a logged-in Mac account with Appl
 | Command | What it checks |
 | --- | --- |
 | `make test` | C protocol framing, controller tests, standalone VM lifecycle, stream handling, upload integrity, competing writers and file relay |
-| `make test-projects` | Git snapshot, command output, SSH wake-up, profile safety and tree approval |
+| `make test-projects` | Git snapshot, file transfer, command output, SSH wake-up, profile safety and tree approval |
 | `make test-t3` | Two guest T3 servers over SSH, one shared test script, separate thread results and Mac access in only one VM |
 | `make test-isolation` | Guest root boundaries and sibling grant denial |
 | `make test-mac` | Parallel Apple tool calls, denial and revocation. Requires full Xcode at `/Applications/Xcode.app` and the iOS Simulator SDK. |
