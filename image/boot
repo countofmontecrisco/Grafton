@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+sudo mkdir -p /run/sshd
+sudo ssh-keygen -A >/dev/null
+sudo /usr/sbin/sshd -o ListenAddress=127.0.0.1 -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no -o PermitRootLogin=no -o AllowUsers=agent -o AllowAgentForwarding=no
+exec sleep infinity

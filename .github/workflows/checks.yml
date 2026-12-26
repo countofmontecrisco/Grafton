@@ -1,0 +1,44 @@
+name: Grafton checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  guest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev libjson-c-dev gcc-aarch64-linux-gnu libc6-dev-arm64-cross
+      - run: python3 tests/tool_deadline.py < image/coder.c
+      - run: aarch64-linux-gnu-gcc -Wall -Wextra -Werror -Wformat=2 -O3 -static -s -fstack-protector-strong -Isrc guest/main.c -o relay
+      - run: node --check guest/browse.js
+      - run: sh -n guest/t3-node.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-arm64-relay
+          path: relay
+          retention-days: 1
+  native:
+    needs: guest
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-arm64-relay
+          path: .build
+      - run: file .build/relay | grep -q 'ELF.*ARM aarch64' && touch .build/relay
+      - run: brew list json-c >/dev/null 2>&1 || brew install json-c
+      - run: make all JSON_C="$(brew --prefix json-c)"
+      - run: ./grafton version && ./grafton open --help && ./grafton t3 --help
+      - run: python3 tests/adapters.py
+      - run: cc -Wall -Wextra -Werror -Inative tests/channel.c -o .build/channel-test && .build/channel-test
+      - run: cc -Wall -Wextra -Werror -fsanitize=address,undefined -Isrc tests/protocol.c -o .build/protocol-test && .build/protocol-test
+      - run: bash -n native/job.sh
+      - run: for script in script/*.sh; do bash -n "$script" || exit 1; done
+      - run: python3 -m compileall -q control tests

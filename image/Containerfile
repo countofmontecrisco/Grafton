@@ -1,0 +1,18 @@
+FROM mcr.microsoft.com/playwright:v1.65.0-noble@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    git ripgrep fd-find jq curl ca-certificates build-essential python3 python3-pip python3-venv \
+    sudo tmux socat openssh-server less x11vnc xdotool openbox xterm libjson-c-dev libcurl4-openssl-dev \
+    && rm -rf /var/lib/apt/lists/* && rm -f /etc/ssh/ssh_host_* && mkdir -p /run/sshd
+RUN npm install -g playwright@1.65.0 @openai/codex@0.180.0 && npm cache clean --force && codex --version
+RUN useradd -m -s /bin/bash agent && echo 'agent ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/agent && mkdir /workspace && chown agent:agent /workspace && ln -s /usr/bin/fdfind /usr/local/bin/fd
+# Source archives can be extracted under a private umask. The guest shell
+# needs read access to its root-owned startup script as well as execute.
+COPY --chmod=0755 boot /usr/local/bin/grafton-boot
+COPY --chmod=0644 environment /etc/environment
+COPY coder.c /tmp/grafton-coder.c
+RUN cc -Wall -Wextra -Werror -O3 -fstack-protector-strong /tmp/grafton-coder.c -o /usr/local/bin/grafton-tools -lcurl -ljson-c && sha256sum /tmp/grafton-coder.c | cut -d" " -f1 > /usr/local/bin/grafton-tools.sha256 && rm /tmp/grafton-coder.c
+ENV HOME=/home/agent NODE_PATH=/usr/lib/node_modules:/usr/local/lib/node_modules
+WORKDIR /workspace
+USER agent
+RUN test -r /usr/local/bin/grafton-boot && test -x /usr/local/bin/grafton-boot && test -r /etc/environment
+ENV http_proxy=http://127.0.0.1:8766 https_proxy=http://127.0.0.1:8766 HTTPS_PROXY=http://127.0.0.1:8766 NO_PROXY=localhost,127.0.0.1,::1 no_proxy=localhost,127.0.0.1,::1 OPENAI_BASE_URL=http://127.0.0.1:8766/v1
