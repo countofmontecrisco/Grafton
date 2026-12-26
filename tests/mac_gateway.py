@@ -92,7 +92,7 @@ with contextlib.ExitStack() as stack:
         (entry,) = next(iter(rows.values()))
         assert (
             set(entry) == {"udid", "name", "state", "isAvailable"}
-            and entry["udid"] == device
+            and entry["udid"] == device.upper()
             and entry["name"] == "assigned"
         )
         assert status(two, "devices") == b"403"

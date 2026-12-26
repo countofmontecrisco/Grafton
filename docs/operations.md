@@ -27,6 +27,7 @@ The doctor command checks Apple Container connectivity. `status` reports runtime
 | `blocked`, `incomplete` or an identity error | Preserve the records and disk. Verify the owner, permissions and original VM identity. Avoid editing the generation or substituting a host key. |
 | A gateway request fails | Confirm the VM is running. Check `policy`, `audit` and `~/.grafton/work/service.log`. The [gateway](api.md) uses the guest’s loopback address. |
 | An Apple command fails inside the VM | Check [supported commands and grants](mac-broker.md), the installed Xcode and the output of `command -v xcrun` in the VM. Restart the project after updating Xcode. |
+| Simulator inventory returns HTTP 429 | Run one [inventory check](mac-broker.md#use-an-assigned-ios-simulator) at a time. Share its output between parallel tasks. |
 | The model is listed but a chat request fails | Check the [MLX service and request limits](mlx.md#troubleshooting-and-revocation). The model list reflects the grant. |
 | An SSH alias is stale | Check `ssh -G grafton-work`, the project identity and the install path. Preserve manual edits before disabling a stale alias. Re-enable it with `grafton config work --enable` only after verifying the destination. |
 | A local port is reserved | Use a different port. Grafton records viewer and preview ports to keep browser origins separate between VMs. |

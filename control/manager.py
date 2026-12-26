@@ -2986,7 +2986,8 @@ def workspace_parser(command):
             type=int,
             choices=range(25), metavar="0..24",
             default=2,
-            help="Concurrent local inference requests per VM (default 2, 0 pauses generation)",
+            help="Per-VM inference limit (default 2, 0 pauses generation). Shared limit defaults to 2. "
+                 "Check grafton model slots.",
         )
         p.add_argument(
             "--gpu-tokens-per-minute",

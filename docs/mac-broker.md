@@ -2,7 +2,7 @@
 
 [Overview](../README.md) · [Grants](api.md) · [T3 sessions](nodes.md) · [Isolation](isolation.md)
 
-An agent runs a project script inside its Linux VM. The script calls `xcrun` or `xcodebuild` by name, just as it would on a Mac. Grafton puts small command-line clients on the VM’s `PATH`. They handle the trip to the Mac and write the result back to the calling process. The agent never needs to select a host or start a second session.
+An agent runs a project script inside its Linux VM. The script calls `xcrun` or `xcodebuild` by name, without a `grafton` prefix. Grafton puts small command-line clients on the VM’s `PATH`. They handle the trip to the Mac and write the result back to the calling process. The agent never needs to select a host or start a second session.
 
 ## Enable the tools on the Mac
 
@@ -49,6 +49,8 @@ xcrun simctl list devices -j
 ```
 
 The JSON contains one device named `assigned`, its UUID, iOS runtime, availability and current state. The Mac filters out every other device, the original device name and host filesystem paths. The grant permits inventory only. It cannot launch an app or run a process on the Simulator.
+
+Inventory reads are live. Grafton runs one at a time across the Mac account. Each VM can make a burst of six calls and regains two calls per second. A busy or rate-limited request exits nonzero with HTTP 429. Space out repeated checks and reuse the JSON within a script.
 
 Only one Grafton workspace under the same Mac account can hold the assignment, even while stopped. Remove it before assigning the device elsewhere. Simulator grants cannot be combined with `--restore`.
 

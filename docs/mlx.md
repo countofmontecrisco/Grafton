@@ -39,7 +39,8 @@ The first request lists the single ID in the current policy. It does not contact
 
 Multiple VMs can use the same service. Each VM needs its own grant. Everyone with access to that VM can use it. Treat the Mac service as a recipient of the prompt and any source code included in it. Its logging, storage and caching policies still apply. Keep control of the host port and remove the grant before repurposing the service.
 
-- `--gpu-slots 1` allows one in-flight inference request from this VM. The default is two. Set it to zero to pause generation. Other VMs can also use the Mac’s shared capacity.
+- `--gpu-slots 1` allows one in-flight inference request from this VM. The per-VM default is two. Set it to zero to pause generation.
+- The Mac account also has a shared limit of two concurrent requests by default, across all project VMs. A larger per-VM limit cannot raise it. On the Mac, `grafton model slots` shows the current shared limit. `grafton model slots N` sets it to a value from 1 to 24. This affects other projects, so check their usage before changing it.
 - `--gpu-tokens-per-minute 4096` limits the sum of requested `max_tokens` in each clock minute. Grafton reserves the requested maximum before sending the request, even if the reply is shorter. The default limit is zero, which disables this budget. A request without `max_tokens` reserves 4096.
 - These controls limit requests. They do not partition the GPU or reserve a fixed amount of memory.
 

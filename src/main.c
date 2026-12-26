@@ -59,7 +59,8 @@ static const char help[] =
     "  --mac-tools                           Use sw_vers, xcodebuild and xcrun for versions\n"
     "  --simulator UUID                      Let xcrun simctl list one assigned iOS device\n"
     "  --model ID --port PORT                Send chat requests to an existing Mac MLX service\n"
-    "  --gpu-slots N --gpu-tokens-per-minute N   Limit concurrent requests and token reservations\n\n"
+    "  --gpu-slots N --gpu-tokens-per-minute N   Limit concurrent requests and token reservations\n"
+    "  grafton model slots [N]               Show or set the shared inference limit (default 2)\n\n"
     "Work in a running VM\n"
     "  grafton shell NAME                    Open a shell in /workspace\n"
     "  grafton exec NAME -- COMMAND [ARG...] Run one command with standard streams\n"
@@ -304,7 +305,8 @@ static void attach(char *cmd, char *id, int n, char **args, bool managed) {
     a[i++] = "-w";
     a[i++] = "/workspace";
     a[i++] = "-i";
-    if (shell && isatty(0) && isatty(1))
+    bool terminal = shell && isatty(0) && isatty(1);
+    if (terminal)
         a[i++] = "-t";
     a[i++] = id;
     if (exec)
@@ -312,7 +314,8 @@ static void attach(char *cmd, char *id, int n, char **args, bool managed) {
     else {
         if (shell && (managed || getenv("GRAFTON_CLIENT_GENERATION"))) {
             a[i++] = "/bin/bash";
-            a[i++] = "-l";
+            // Login/logout hooks can overwrite a piped script's exit status.
+            a[i++] = terminal ? "-l" : "-s";
         } else
             a[i++] = "/bin/sh";
         if (!shell) {

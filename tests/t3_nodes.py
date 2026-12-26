@@ -46,6 +46,13 @@ def guest(name, *args, **kw):
     return call("exec", name, "--", *args, **kw)
 
 
+def denied_route(name, path, *args):
+    # Reach the gateway even if the second VM has no Mac commands on PATH.
+    status = guest(name, "curl", "-sS", "--max-time", "15", "-o", "/dev/null",
+                   "-w", "%{http_code}", *args, "http://127.0.0.1:8766" + path)
+    assert status == b"403", (path, status)
+
+
 def run_session(name):
     started = time.monotonic()
     host = "grafton-" + name
@@ -174,8 +181,14 @@ with contextlib.ExitStack() as stack:
         print("The project script received a live MLX completion")
     assert int(guest(names[1], "cat", "tool-status")) != 0
     assert not guest(names[1], "cat", "tool-result")
+    denied_route(names[1], "/mac/v1/os", "-H", "X-Grafton-Mac: 1", "-d", "")
+    if simulator:
+        denied_route(names[1], "/mac/v1/devices", "-H", "X-Grafton-Mac: 1", "-d", "")
+    if mlx_port:
+        denied_route(names[1], "/v1/models")
+        denied_route(names[1], "/v1/chat/completions", "-H", "Content-Type: application/json", "-d", prompt)
     for output in ("ios-sdk.txt", "devices.json", "reply.json"):
         guest(names[1], "test", "!", "-e", output)
     assert not sp.check_output(["git", "-C", repo, "status", "--porcelain"])
-    print("The same project script returned Mac tool output only inside the granted T3 VM")
+    print("The same script returned Mac tool output only in the granted VM. Sibling gateway calls were denied.")
     print("SSH wake, two loopback tunnels, T3 threads and Codex commands in separate guest workspaces passed")

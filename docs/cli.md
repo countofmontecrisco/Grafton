@@ -22,6 +22,8 @@ Use `grafton exec work -- COMMAND ARG...` for a single command in `/workspace`. 
 
 `exec` returns the command's exit status. `grafton shell work` opens a shell in a running VM. `grafton open work` also handles waking a stopped project. Interactive terminals receive raw guest output. Use pipes for binary streams.
 
+With a terminal attached, `open` starts a Bash login shell. When you pipe a script into `open`, Bash reads it without running login or logout hooks. The direct `grafton shell work` command uses `/bin/sh`. Set any environment variables your script needs explicitly.
+
 Already in the VM through `open`, SSH or T3? Run commands directly. With `--mac-tools` enabled, `xcodebuild -version` works in the same shell as `git status`. [Mac command pass-through](mac-broker.md) lists the supported forms.
 
 ## Repeated commands

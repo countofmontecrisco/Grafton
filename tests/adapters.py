@@ -258,6 +258,47 @@ class Adapters(unittest.TestCase):
             self.assertTrue(risks(b"foo", "100644", mode))
         self.assertEqual(risks(b"src/main.c", "100644", "100644"), [])
 
+    def test_local_inference_filter(self):
+        self.g.update(folder=self.home, policy={"port": 9999, "model": "fixture"})
+        handler = self.g["Handler"]
+        gateway = self.enterContext(self.g["Gateway"]("", handler, False))
+        prompt = dict(model="fixture", messages=[dict(role="user", content="hello")], max_tokens=4)
+
+        def check(status, data=None, **headers):
+            raw = b"" if data is None else json.dumps(data).encode()
+            request = handler.__new__(handler)
+            request.server, request.rfile, request.wfile = gateway, io.BytesIO(raw), io.BytesIO()
+            request.command, request.path = (("GET", "/v1/models") if data is None else
+                                             ("POST", "/v1/chat/completions"))
+            request.request_version = "HTTP/1.1"
+            request.headers = {"Content-Length": str(len(raw)), **headers}
+            getattr(request, "do_" + request.command)()
+            response = request.wfile.getvalue()
+            self.assertEqual(int(response.split()[1]), status)
+            self.assertNotIn(b"upstream-private", response)
+
+        with patch("http.client.HTTPConnection") as local:
+            check(200)
+            for key in ("Origin", "Referer", "Sec-Fetch-Site"):
+                check(403, **{key: "example.invalid"})
+                check(403, prompt, **{key: "example.invalid"})
+            for limit in (True, 0, 16385):
+                check(403, dict(prompt, max_tokens=limit))
+            for message in (dict(role="user", content=[{"type": "image_url"}]),
+                            dict(role="user", content="hello", extra=True)):
+                check(403, dict(prompt, messages=[message]))
+            check(403, dict(prompt, tools=[dict(type="web_search")]))
+            check(403, dict(prompt, model="other"))
+            local.assert_not_called()
+            upstream = local.return_value.getresponse.return_value
+            upstream.status = 503
+            upstream.read.return_value = b"upstream-private"
+            upstream.read1.side_effect = [b"upstream-private", b""]
+            check(502, prompt)
+            local.assert_called_once_with("127.0.0.1", 9999, timeout=180)
+            upstream.read.assert_not_called()
+            upstream.read1.assert_not_called()
+
     def test_model_peer(self):
         from unittest.mock import Mock
 

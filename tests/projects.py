@@ -132,6 +132,11 @@ pwd
     call("open", name, "--ready", "--local-model", "65535", denied=True)
     assert service == (folder / "service.plist").read_bytes()
     assert call("open", name, input=b"cat current; exit\n").strip() == b"guest"
+    for cmd in ("open", "shell"):
+        for code in (0, 37):
+            script = f"set -e\ncat current\nexit {code}\n".encode()
+            result = sp.run([cli, cmd, name], input=script, capture_output=True, timeout=15)
+            assert result.returncode == code and result.stdout == b"guest", (cmd, code, result.returncode)
     listing = json.loads(call("projects", "--json"))
     assert "local_models" not in listing
     row, = [x for x in listing["projects"] if x["name"] == name]
