@@ -76,25 +76,36 @@ def linux_t3_release(root, version):
 
 
 def provision_t3(root, name, version, guest, script, generation):
-    def step(action, package=sp.DEVNULL):
+    def step(action, package=sp.DEVNULL, *, retry_transfer=False):
         # No guest output, shell command, path or network target is ever returned
         # to the host interpreter. The archive is extracted only in the VM.
-        result = sp.run(guest("/bin/sh", "-c", script, "grafton-node", action, version, name),
+        pin = (T3_RELEASES[version][1],) if action == "install" else ()
+        result = sp.run(guest("/bin/sh", "-c", script, "grafton-node", action, version, name, *pin),
                         stdin=package, stdout=sp.DEVNULL, stderr=sp.DEVNULL,
                         env=dict(os.environ, GRAFTON_CLIENT_GENERATION=generation),
                         timeout=120 if action == "install" else 60)
         if result.returncode == 72 and action == "probe":
+            return False
+        if result.returncode == 76 and action == "install" and retry_transfer:
             return False
         if result.returncode:
             errors = {70: "Expected the managed Linux arm64 guest",
                       71: "Incomplete or incompatible guest T3 runtime. Existing files were preserved.",
                       73: "The installed guest runtime did not report the expected version",
                       74: "The guest T3 environment could not be named",
-                      75: "The guest T3 server could not register /workspace"}
-            raise ValueError(errors.get(result.returncode, "Guest T3 " + action + " failed"))
+                      75: "The guest T3 server could not register /workspace",
+                      76: "Guest T3 archive checksum mismatch. The transfer was discarded.",
+                      77: "Could not stage the T3 archive. Check available space in the VM.",
+                      78: "Could not extract the verified T3 archive in the VM"}
+            raise ValueError(errors.get(result.returncode, f"Guest T3 {action} failed (exit {result.returncode})"))
         return True
 
     if not step("probe"):
         with linux_t3_release(root, version) as archive:
-            step("install", archive)
+            # A stream can end early even after the host read the complete file.
+            # Retry once only after the failed process exited before extraction
+            # and a fresh probe confirms the same VM still has no runtime.
+            if not step("install", archive, retry_transfer=True) and not step("probe"):
+                verify_t3(archive, version)
+                step("install", archive)
     step("register")

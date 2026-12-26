@@ -57,7 +57,9 @@ The tested runtime versions are `0.1.17` and `0.1.18`. Grafton checks locally in
 grafton t3 work --node --runtime-version 0.1.18
 ```
 
-The Mac verifies the archive size and SHA-256 and caches it under `~/.grafton/.runtimes`. The archive is extracted in Linux. No external guest network grant is needed for this transfer. Repeating setup checks the installed runtime and registers the project again. An incomplete installation stops setup and preserves the guest files.
+The Mac verifies the archive size and SHA-256 and caches it under `~/.grafton/.runtimes`. The VM checks the SHA-256 again before extraction. If the transfer fails that check, Grafton discards it and retries once if the runtime is still absent. This transfer needs no external guest network grant.
+
+Repeating setup checks the installed runtime and registers the project again. An incomplete installation stops setup and preserves the existing guest files.
 
 `grafton projects --json` reports the last prepared `t3_version` and the local `ssh_status`. Verify a live connection separately.
 

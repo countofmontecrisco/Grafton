@@ -21,10 +21,16 @@ case "$action" in
         if test -e "$target" || test -L "$target"; then exit 71; fi
         exit 72 ;;
     install)
-        mkdir -p "$versions"
-        stage=$(mktemp -d "$versions/.grafton-XXXXXXXX")
+        mkdir -p "$versions" || exit 77
+        stage=$(mktemp -d "$versions/.grafton-XXXXXXXX") || exit 77
         trap 'rm -rf -- "$stage"' EXIT
-        tar -xzf - -C "$stage" --strip-components=1 --no-same-owner --no-same-permissions
+        # A short stdin transfer must never reach tar or the installed runtime.
+        archive=$stage/.transfer
+        cat > "$archive" || exit 77
+        digest=$(sha256sum < "$archive") || exit 77
+        test "${digest%% *}" = "$4" || exit 76
+        tar -xzf "$archive" -C "$stage" --strip-components=1 --no-same-owner --no-same-permissions || exit 78
+        rm -f -- "$archive"
         test "$(timeout 12 "$stage/t3" --version)" = "t3 v$version" || exit 73
         printf '%s\n' "$version" > "$stage/.install-complete"
         mv -Tn "$stage" "$target"

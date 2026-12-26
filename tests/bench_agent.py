@@ -24,8 +24,11 @@ class Replies(http.server.BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    def do_CONNECT(self):
+    def send_error(self, *args, **kwargs):
         self.server.external = True
+        super().send_error(*args, **kwargs)
+
+    def do_CONNECT(self):
         self.send_error(403)
 
     def do_POST(self):
@@ -64,7 +67,13 @@ def binary(path):
     # Resolve npm's JavaScript launcher on both platforms so both time the native CLI.
     tool = Path(shutil.which(path) or path).resolve(strict=True)
     if tool.suffix == ".js":
-        tool, = tool.parents[1].glob("node_modules/@openai/codex-*/vendor/*/bin/codex")
+        platform = {"darwin": "darwin-arm64", "linux": "linux-arm64"}[sys.platform]
+        package = tool.parents[1]
+        for scope in (package / "node_modules/@openai", package.parent):
+            matches = list(scope.glob(f"codex-{platform}/vendor/*/bin/codex"))
+            if len(matches) == 1:
+                return str(matches[0])
+        raise FileNotFoundError(f"Cannot find native Codex for {platform}. Set GRAFTON_BENCH_CODEX.")
     return str(tool)
 
 

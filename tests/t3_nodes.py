@@ -105,6 +105,15 @@ with contextlib.ExitStack() as stack:
         else:
             call("up", name, "--repo", repo)
         before = json.loads(call("policy", name))
+        if name == names[0]:
+            # A truncated stream must leave neither a published runtime nor a staging tree.
+            release = runpy.run_path(str(project / "control/t3_node.py"))["T3_RELEASES"][version]
+            script = (project / "guest/t3-node.sh").read_text()
+            bad = sp.run([cli, "exec", name, "--", "/bin/sh", "-c", script, "grafton-node",
+                          "install", version, name, release[1]], input=b"short transfer",
+                         capture_output=True, timeout=30)
+            assert bad.returncode == 76, bad.returncode
+            assert not guest(name, "ls", "-A", "/home/agent/.t3/runtime/versions")
         call("t3", name, "--node", "--no-alias", "--runtime-version", version)
         call("t3", name, "--node", "--no-alias", "--runtime-version", version)
         assert before == json.loads(call("policy", name))

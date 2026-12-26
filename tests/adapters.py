@@ -80,6 +80,43 @@ class Adapters(unittest.TestCase):
             self.assertEqual(command.call_args.kwargs["stderr"], subprocess.DEVNULL)
             self.assertEqual(command.call_args.kwargs["env"]["GRAFTON_CLIENT_GENERATION"], "test")
 
+    def test_t3_transfer_retry(self):
+        cache = self.g["ROOT"] / ".runtimes"
+        cache.mkdir(mode=0o700)
+        payload = b"verified package"
+        digest = hashlib.sha256(payload).hexdigest()
+        archive = cache / "t3-test-linux-arm64.tar.gz"
+        archive.write_bytes(payload)
+        archive.chmod(0o600)
+
+        def exercise(statuses, expected, error=None):
+            actions = []
+            results = iter(statuses)
+
+            def execute(args, **kwargs):
+                actions.append(args[4])
+                if args[4] == "install":
+                    self.assertEqual(args[-1], digest)
+                    self.assertEqual(kwargs["stdin"].read(), payload)
+                else:
+                    self.assertEqual(kwargs["stdin"], subprocess.DEVNULL)
+                return subprocess.CompletedProcess(args, next(results))
+
+            with (patch.object(subprocess, "run", side_effect=execute),
+                  self.assertRaisesRegex(ValueError, error) if error else contextlib.nullcontext()):
+                self.g["provision_t3"](self.g["ROOT"], "work", "test", lambda *a: a, "script", "id")
+            self.assertEqual(actions, expected.split())
+
+        with patch.dict(self.g["T3_RELEASES"], test=(len(payload), digest)):
+            exercise([72, 76, 72, 0, 0], "probe install probe install register")
+            exercise([72, 76, 0, 0], "probe install probe register")
+            exercise([72, 76, 71], "probe install probe", "Incomplete")
+            exercise([72, 76, 72, 76], "probe install probe install", "checksum")
+            exercise([72, 77], "probe install", "stage")
+            exercise([72, 78], "probe install", "extract")
+            exercise([72, 1], "probe install", "exit 1")
+            exercise([0, 76], "probe register", "checksum")
+
     def test_origin_separation(self):
         reserve = self.g["bind_port"]
         reserve(3773, "a-t3")
