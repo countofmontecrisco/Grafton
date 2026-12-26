@@ -25,11 +25,14 @@ _Noreturn void fail(const char *fmt, ...) {
     exit(1);
 }
 
+#define GRAFTON_VERSION "0.14.1"
+
 static const char quick_help[] =
-    "Grafton 0.14.0   One Linux machine per project on your Mac\n\n"
+    "Grafton " GRAFTON_VERSION "   One Linux machine per project on your Mac\n\n"
     "  grafton open .               Import the latest commit once, then enter the VM\n"
     "  grafton projects             See your projects and their state\n"
     "  grafton open NAME            Wake a project and enter /workspace\n"
+    "  grafton configure --help     Make Mac tools and MLX available inside the VM\n"
     "  grafton t3 NAME --node       Prepare this VM for T3 Desktop over SSH\n"
     "  grafton export NAME --review Inspect the proposed Git tree and diff\n"
     "  grafton down NAME            Stop the VM and keep its files\n\n"
@@ -37,7 +40,7 @@ static const char quick_help[] =
     "For the command reference use grafton help all.";
 
 static const char help[] =
-    "Grafton 0.14.0   Local Linux workspaces on Apple silicon\n\n"
+    "Grafton " GRAFTON_VERSION "   Local Linux workspaces on Apple silicon\n\n"
     "Projects\n"
     "  grafton open [NAME | DIR] [--name NAME] [--ready]\n"
     "  grafton projects [--json]             List project VMs and SSH aliases\n"
@@ -45,12 +48,18 @@ static const char help[] =
     "  grafton t3 NAME [--local PORT | --stop]\n"
     "  grafton ssh NAME | config NAME [--enable|--disable]\n"
     "  grafton up NAME [--repo DIR [--include PATH]...] [--cpus N] [--memory MiB]\n"
-    "                  [--grant KEY=FILE] [--allow HOST] [--mac-tools] [--idle-seconds N] [--restore]\n"
+    "                  [--grant KEY=FILE] [--allow HOST] [--idle-seconds N] [--restore]\n"
+    "                  [--mac-tools] [--simulator UUID] [--model ID --port PORT]\n"
     "  grafton fork SOURCE DEST [DEST ...] [--cpus N] [--memory MiB]\n"
     "  grafton import NAME DIR [--include PATH]... | diff NAME\n"
     "  grafton export NAME [--branch grafton/BRANCH] [--summary | --review | --approve-tree TREE]\n"
     "  grafton configure NAME [grants...]     Replace the workspace policy options\n"
     "  grafton policy NAME | audit NAME | status NAME | down NAME | resume NAME | revoke NAME\n\n"
+    "Mac tools and MLX in the VM (up or configure)\n"
+    "  --mac-tools                           Use sw_vers, xcodebuild and xcrun for versions\n"
+    "  --simulator UUID                      Let xcrun simctl list one assigned iOS device\n"
+    "  --model ID --port PORT                Send chat requests to an existing Mac MLX service\n"
+    "  --gpu-slots N --gpu-tokens-per-minute N   Limit concurrent requests and token reservations\n\n"
     "Work in a running VM\n"
     "  grafton shell NAME                    Open a shell in /workspace\n"
     "  grafton exec NAME -- COMMAND [ARG...] Run one command with standard streams\n"
@@ -361,7 +370,7 @@ int main(int argc, char **argv) {
     if (!interactive)
         protect_terminal();
     if (eq(cmd, "version") || eq(cmd, "--version")) {
-        puts("0.14.0");
+        puts(GRAFTON_VERSION);
         return 0;
     }
     if (eq(cmd, "_peer") && argc == 3) {

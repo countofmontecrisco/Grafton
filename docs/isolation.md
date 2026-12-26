@@ -17,7 +17,8 @@ Only the operator should be able to invoke Grafton on the Mac. The command refer
 - **Commands** run in Linux. Hand an agent the guest shell, a VM-specific SSH connection or already opened [session pipes](cli.md#repeated-commands). A tool that runs on the Mac with your account can use other Mac commands too.
 - **Files** cross through imports, uploads, downloads, approved snapshots and Git export. Removing a grant cannot recall bytes already sent.
 - **Network access** starts closed to external destinations. Each [allowed host](api.md#network-access-and-audit) creates an outbound channel. VMs with access to the same service can communicate through it.
-- **Mac version queries** use [fixed operations](mac-broker.md). The Mac collects version strings before it starts accepting guest requests. Grant only what the project needs.
+- **[Mac commands](mac-broker.md)** start as ordinary guest programs. The gateway checks each operation against the VM’s policy. The version grant exposes saved version strings. The separate Simulator grant exposes the runtime, UUID, availability and current state of one device.
+- **[MLX requests](mlx.md)** can carry workspace content to the selected Mac service. Its operator and logs may see that content. Give a VM access only to a trusted endpoint. Different VMs can share the same service, including any state that service retains.
 - **Interactive clients** handle untrusted output. Review SSH forwarding and environment settings. Keep terminal clipboard and remote-control extensions off. Use a separate browser profile for guest pages and disable clipboard and file sharing in remote viewers.
 - **Export** writes Git objects to the original repository. Review the full proposed tree before accepting it. Treat the resulting branch as untrusted until you inspect its scripts, links, build rules and configuration. Keep automatic build tools away from unreviewed changes.
 

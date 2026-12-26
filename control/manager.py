@@ -1840,6 +1840,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             or not mac_allowed(op)
         ):
             return self.send_error(403)
+        # The snapshot is populated before serving requests and is immutable
+        # for this gateway's lifetime. A build can read it in parallel without
+        # taking the lock or spending the budget for live Mac processes.
+        if op in PROBES:
+            saved = self.server.versions.get(op)
+            if saved is None:
+                return self.send_error(502)
+            return self.reply(200, *saved)
         if not self.server.mac_lock.acquire(False):
             return self.send_error(429)
         try:
@@ -1859,9 +1867,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if op in XCODE_ACTIONS:
                     status, data = xcode_job(op)
                     return self.reply(422 if status else 200, data, "text/plain")
-                if op in PROBES:
-                    data, kind = self.server.versions[op]
-                    return self.reply(200, data, kind)
                 with (ROOT / ".mac-broker.lock").open("a") as lock:
                     try:
                         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -2981,20 +2986,21 @@ def workspace_parser(command):
             type=int,
             choices=range(25), metavar="0..24",
             default=2,
-            help=argparse.SUPPRESS,
+            help="Concurrent local inference requests per VM (default 2, 0 pauses generation)",
         )
         p.add_argument(
             "--gpu-tokens-per-minute",
             type=int,
             default=0,
-            help=argparse.SUPPRESS,
+            help="Limit the sum of requested max_tokens per minute (default 0, unlimited)",
         )
         p.add_argument(
             "--mac-tools",
             action="store_true",
-            help="Allow macOS, Xcode and SDK version queries only",
+            help="Use sw_vers, xcodebuild and xcrun in the VM for macOS, Xcode and SDK versions",
         )
-        p.add_argument("--simulator", help=argparse.SUPPRESS)
+        p.add_argument("--simulator", metavar="UUID",
+                       help="Show one iOS Simulator to xcrun simctl in the VM (read-only, no --restore)")
         p.add_argument("--sim-control", action="store_true", help=argparse.SUPPRESS)
         p.add_argument("--sim-screen", action="store_true", help=argparse.SUPPRESS)
         p.add_argument("--repo", help="Import HEAD with history unless --include is supplied"
@@ -3006,8 +3012,8 @@ def workspace_parser(command):
                        help="Allow connections to this exact DNS name on port 443 (repeatable)")
         p.add_argument("--grant", action="append", default=[], metavar="KEY=FILE",
                        help="Snapshot a regular file for guest reads (repeatable)")
-        p.add_argument("--model", help=argparse.SUPPRESS)
-        p.add_argument("--port", type=port, help=argparse.SUPPRESS)
+        p.add_argument("--model", metavar="ID", help="Allow one model ID served by the Mac (use with --port)")
+        p.add_argument("--port", type=port, help="Existing MLX chat service on Mac loopback (use with --model)")
         p.add_argument("--keychain", help=argparse.SUPPRESS)
     if command in ("up", "import"):
         p.add_argument(

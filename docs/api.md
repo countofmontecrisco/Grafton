@@ -1,8 +1,16 @@
-# File and network grants
+# Project grants and the guest API
 
-[Overview](../README.md) · [Version queries](mac-broker.md) · [Trust boundaries](isolation.md)
+[Overview](../README.md) · [Mac tools](mac-broker.md) · [MLX](mlx.md) · [Trust boundaries](isolation.md)
 
-Grafton exposes approved resources on **guest loopback**. Every process in that VM can read them. A guest knows a resource key, while the Mac chooses the corresponding file or destination. A grant supplies a snapshot of a file. It never mounts the containing directory.
+Grafton exposes approved resources on **guest loopback**. Every process in that VM can use them. The Mac operator supplies grants to `grafton up` or `grafton configure`. Scripts inside the VM use the tools or API directly.
+
+| Mac option | What the guest uses |
+| --- | --- |
+| `--mac-tools` | [`sw_vers`, `xcodebuild` and `xcrun`](mac-broker.md#run-a-script-in-the-vm) for tool and SDK versions |
+| `--simulator UUID` | [`xcrun simctl list devices -j`](mac-broker.md#use-an-assigned-ios-simulator) for one assigned device |
+| `--model ID --port PORT` | [`GET /v1/models` and `POST /v1/chat/completions`](mlx.md#call-the-service-in-the-vm) through the VM’s MLX endpoint |
+| `--grant KEY=FILE` | `GET /files/KEY` for a snapshot of the file, with no directory mount |
+| `--allow HOST` | An HTTPS proxy connection to that host on port 443 |
 
 ## Managed projects
 

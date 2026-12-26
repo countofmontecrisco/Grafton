@@ -8,6 +8,7 @@ from pathlib import Path
 import runpy
 import secrets
 import select
+import shlex
 import socket
 import subprocess as sp
 import sys
@@ -20,6 +21,9 @@ cli = project / "grafton"
 names = ["t3-test-" + secrets.token_hex(5) for _ in range(2)]
 root = Path.home() / ".grafton"
 version = os.getenv("GRAFTON_TEST_T3", "0.1.18")
+mac_tools = os.getenv("GRAFTON_TEST_MAC_TOOLS") == "1"
+simulator = os.getenv("GRAFTON_TEST_SIMULATOR")
+mlx_port = os.getenv("GRAFTON_TEST_MLX")
 
 
 def call(*args, denied=False, **kw):
@@ -88,7 +92,28 @@ with contextlib.ExitStack() as stack:
     repo = home / "fixture"
     repo.mkdir()
     (repo / "readme").write_text("isolated project")
-    for args in (["init", "-qb", "main"], ["add", "readme"],
+    # Run the identical project script in both T3 sessions, without a host prefix
+    # or knowledge of which VM has a grant.
+    commands = ["sw_vers -productVersion"]
+    if mac_tools:
+        commands.extend(["xcodebuild -version", "xcrun --sdk iphonesimulator --show-sdk-version",
+                         "xcrun --sdk macosx --show-sdk-version"])
+    grants = ["--mac-tools", "--idle-seconds", "3600"]
+    script = ["set -e", *commands]
+    if mac_tools:
+        script += ["xcrun --sdk iphonesimulator --show-sdk-version > ios-sdk.txt", "git status --short >/dev/null"]
+    if simulator:
+        grants += ["--simulator", simulator]
+        script += ["xcrun simctl list devices -j > devices.json"]
+    if mlx_port:
+        model = os.getenv("GRAFTON_TEST_MODEL", "default_model")
+        grants += ["--model", model, "--port", mlx_port, "--gpu-slots", "1", "--gpu-tokens-per-minute", "4096"]
+        prompt = json.dumps(dict(model=model, max_tokens=64, messages=[
+            dict(role="user", content="Reply with one word: apple")]))
+        script += ['curl -fsS --max-time 60 "$OPENAI_BASE_URL/chat/completions" '
+                   '-H "Content-Type: application/json" -d ' + shlex.quote(prompt) + ' > reply.json']
+    (repo / "check-tools.sh").write_text("\n".join(script) + "\n")
+    for args in (["init", "-qb", "main"], ["add", "readme", "check-tools.sh"],
                  ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "Test"]):
         sp.run(["git", "-C", repo, "-c", "core.hooksPath=/dev/null", *args], check=True)
     config = home / ".ssh/config"
@@ -102,6 +127,7 @@ with contextlib.ExitStack() as stack:
         stack.callback(cleanup, name)
         if name == names[0]:
             call("open", repo, "--name", name, "--ready")
+            call("configure", name, *grants)
         else:
             call("up", name, "--repo", repo)
         before = json.loads(call("policy", name))
@@ -131,5 +157,25 @@ with contextlib.ExitStack() as stack:
         results = list(pool.map(run_session, names))
     assert len(set(results)) == 2
     assert all(guest(n, "cat", "route-result") == marker for n, marker in zip(names, results))
-    assert not (repo / "route-result").exists()
+    env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "HOME": str(Path.home()),
+           "DEVELOPER_DIR": "/Applications/Xcode.app/Contents/Developer"}
+    expected = [sp.check_output(cmd.split(), cwd="/", env=env) for cmd in commands]
+    assert guest(names[0], "cat", "tool-status") == b"0\n"
+    assert guest(names[0], "cat", "tool-result") == b"".join(expected)
+    if mac_tools:
+        assert guest(names[0], "cat", "ios-sdk.txt") == expected[2]
+    if simulator:
+        devices = json.loads(guest(names[0], "cat", "devices.json"))["devices"]
+        (assigned,) = [d for group in devices.values() for d in group]
+        assert assigned["udid"] == simulator.upper() and assigned["name"] == "assigned"
+        print("The project script saw only the assigned iOS Simulator")
+    if mlx_port:
+        assert json.loads(guest(names[0], "cat", "reply.json"))["usage"]["completion_tokens"] > 0
+        print("The project script received a live MLX completion")
+    assert int(guest(names[1], "cat", "tool-status")) != 0
+    assert not guest(names[1], "cat", "tool-result")
+    for output in ("ios-sdk.txt", "devices.json", "reply.json"):
+        guest(names[1], "test", "!", "-e", output)
+    assert not sp.check_output(["git", "-C", repo, "status", "--porcelain"])
+    print("The same project script returned Mac tool output only inside the granted T3 VM")
     print("SSH wake, two loopback tunnels, T3 threads and Codex commands in separate guest workspaces passed")

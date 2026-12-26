@@ -8,6 +8,8 @@ Start with `grafton help` for project commands or `grafton help all` for the com
 | --- | --- |
 | Use a Git project | [`grafton open .`](projects.md#open-your-first-project) |
 | Create a developer VM with specific permissions | [`grafton up` and `configure`](api.md) |
+| Use Apple commands from project scripts | [`--mac-tools` and `--simulator UUID`](mac-broker.md) |
+| Reach an existing MLX service from the VM | [`--model ID --port PORT`](mlx.md) |
 | List project VMs | `grafton projects` or `grafton projects --json` |
 | Prepare a T3 environment | [`grafton t3 work --node`](nodes.md) |
 | Copy a prepared project | [`grafton fork work first second`](workspaces.md#fork-a-prepared-workspace) |
@@ -19,6 +21,8 @@ Start with `grafton help` for project commands or `grafton help all` for the com
 Use `grafton exec work -- COMMAND ARG...` for a single command in `/workspace`. Arguments after `--` go to the guest. Use a guest shell for pipelines and redirections. For example, `grafton exec work -- sh -c 'pwd && id -un'` runs both commands in Linux. An unquoted host pipe or redirection runs on the Mac.
 
 `exec` returns the command's exit status. `grafton shell work` opens a shell in a running VM. `grafton open work` also handles waking a stopped project. Interactive terminals receive raw guest output. Use pipes for binary streams.
+
+Already in the VM through `open`, SSH or T3? Run commands directly. With `--mac-tools` enabled, `xcodebuild -version` works in the same shell as `git status`. [Mac command pass-through](mac-broker.md) lists the supported forms.
 
 ## Repeated commands
 

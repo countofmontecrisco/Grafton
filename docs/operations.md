@@ -26,6 +26,8 @@ The doctor command checks Apple Container connectivity. `status` reports runtime
 | Project shows `offline` or `missing` | Check Apple Container first. Compare `grafton ls --json` with the saved policy before retrying creation. |
 | `blocked`, `incomplete` or an identity error | Preserve the records and disk. Verify the owner, permissions and original VM identity. Avoid editing the generation or substituting a host key. |
 | A gateway request fails | Confirm the VM is running. Check `policy`, `audit` and `~/.grafton/work/service.log`. The [gateway](api.md) uses the guest’s loopback address. |
+| An Apple command fails inside the VM | Check [supported commands and grants](mac-broker.md), the installed Xcode and the output of `command -v xcrun` in the VM. Restart the project after updating Xcode. |
+| The model is listed but a chat request fails | Check the [MLX service and request limits](mlx.md#troubleshooting-and-revocation). The model list reflects the grant. |
 | An SSH alias is stale | Check `ssh -G grafton-work`, the project identity and the install path. Preserve manual edits before disabling a stale alias. Re-enable it with `grafton config work --enable` only after verifying the destination. |
 | A local port is reserved | Use a different port. Grafton records viewer and preview ports to keep browser origins separate between VMs. |
 | Fork says the source is busy | Leave the VM running. Close shell sessions and stop active guest processes, including servers. |
@@ -47,9 +49,10 @@ Run these targets from source after setup. Use a logged-in Mac account with Appl
 | --- | --- |
 | `make test` | C protocol framing, controller tests, standalone VM lifecycle, stream handling, file relay and refusals |
 | `make test-projects` | Git snapshot, command output, SSH wake-up, profile safety and tree approval |
-| `make test-t3` | Two guest T3 servers over SSH with separate thread results and fixture responses |
+| `make test-t3` | Two guest T3 servers over SSH, one shared test script, separate thread results and Mac access in only one VM |
 | `make test-isolation` | Guest root boundaries and sibling grant denial |
-| `make test-mac` | Mac version probes and revocation. Requires full Xcode at `/Applications/Xcode.app` and the iOS Simulator SDK. |
+| `make test-mac` | Parallel Apple tool calls, denial and revocation. Requires full Xcode at `/Applications/Xcode.app` and the iOS Simulator SDK. |
+| `GRAFTON_TEST_MLX="$MLX_PORT" make test-mlx` | Real completions, model selection, budgets and grant removal against an existing MLX service |
 | `make test-codex` | Offline guest CLI turn and gateway filtering with fixture responses and a synthetic key |
 | `make test-forks test-workspaces` | Independent Linux copies, Git review, browser actions, preview tunnel and VNC handshake |
 | `make test-recovery` | Reloading a saved service, idle shutdown and resume |
@@ -65,6 +68,19 @@ GRAFTON_TEST_REGISTRY=1 GRAFTON_TEST_T3=0.1.18 make test-workspaces
 ```
 
 These checks use pinned runtime archives, a fixed HTTPS request to example.com, an npm package download with scripts disabled, and an HTTP check of the guest T3 server.
+
+## Test Mac tools and MLX together
+
+Set `SIMULATOR_UDID` to an available, unassigned [iOS Simulator UUID](mac-broker.md#use-an-assigned-ios-simulator) and `MLX_PORT` to the TCP port of a [trusted local MLX service](mlx.md). The model ID defaults to `default_model`. Set `GRAFTON_TEST_MODEL` if your service uses a different ID. The test sends a short synthetic prompt.
+
+```sh
+GRAFTON_TEST_SIMULATOR="${SIMULATOR_UDID:?Set the simulator UUID}" make test-mac
+GRAFTON_TEST_MLX="${MLX_PORT:?Set the MLX service port}" make test-mlx
+GRAFTON_TEST_MAC_TOOLS=1 GRAFTON_TEST_SIMULATOR="$SIMULATOR_UDID" \
+  GRAFTON_TEST_MLX="$MLX_PORT" make test-t3
+```
+
+The final command runs a project script through T3. It checks the Apple tool output against the Mac, verifies the SDK file stays inside the VM, reads the assigned device and checks that MLX generated a response. The Simulator stays in its current state.
 
 ## Benchmarks
 

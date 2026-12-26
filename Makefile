@@ -94,6 +94,10 @@ test-recovery: grafton
 test-mac: grafton
 	python3 tests/mac_gateway.py
 
+.PHONY: test-mlx
+test-mlx: grafton native
+	python3 tests/mlx_gateway.py
+
 .PHONY: test-isolation
 test-isolation: grafton native
 	python3 tests/isolation.py

@@ -50,9 +50,21 @@ with contextlib.ExitStack() as stack:
     for sdk in ("iphonesimulator", "macosx"):
         assert guest(one, "xcrun", "--sdk", sdk, "--show-sdk-version").strip()
     assert guest(one, "sw_vers", "-productVersion").strip()
+    # Build scripts can probe the same SDK in many processes in quick succession.
+    # All reads should see the gateway's snapshot without taking a live tool slot.
+    reads = guest(one, "sh", "-ec",
+                  "seq 16 | xargs -P 4 -n 1 sh -ec 'xcrun --sdk iphonesimulator --show-sdk-version'")
+    assert reads.splitlines() == [guest(one, "xcrun", "--sdk", "iphonesimulator",
+                                        "--show-sdk-version").strip()] * 16
     guest(one, "xcrun", "simctl", "spawn", "assigned", "id", denied=True)
+    guest(one, "xcodebuild", "build", denied=True)
+    guest(one, "xcodebuild", "test", denied=True)
+    guest(one, "xcodebuild", "-version", "extra", denied=True)
     for op in [
         "devices",
+        "build",
+        "build-for-testing",
+        "test",
         "screen",
         "launch",
         "boot",
@@ -71,7 +83,8 @@ with contextlib.ExitStack() as stack:
     call("configure", two, "--simulator", "booted", denied=True)
     if device:
         call("configure", one, "--simulator", device, "--restore", denied=True)
-        call("configure", one, "--simulator", device)
+        call("configure", one, "--mac-tools", "--simulator", device)
+        guest(one, "sh", "-ec", "for i in 1 2 3 4 5 6 7 8; do sw_vers -productVersion; done")
         rows = json.loads(guest(one, "xcrun", "simctl", "list", "devices", "-j"))[
             "devices"
         ]

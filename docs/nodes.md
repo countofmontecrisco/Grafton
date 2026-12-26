@@ -22,6 +22,10 @@ The second command installs a pinned Linux arm64 T3 runtime, registers `/workspa
 
 For another project, choose another VM name and use its own alias. All sessions pointed at one alias share that VM's files and grants.
 
+## Use Mac tools and MLX from a thread
+
+Set the grants on the Mac before connecting. The agent runs the same commands as a user at the VM’s shell. For example, with [Mac tools](mac-broker.md) enabled, ask it to run `xcrun --sdk iphonesimulator --show-sdk-version > ios-sdk.txt`. The result appears in `/workspace/ios-sdk.txt` in that VM. A project script can also use [the local MLX endpoint](mlx.md) when granted. This does not switch the model that powers the T3 thread.
+
 ## Check the destination
 
 For a shell over the private SSH configuration, run `grafton ssh work` while the VM is running. To test the alias separately from the Mac, check the effective SSH profile and then connect.
@@ -69,4 +73,6 @@ For an HTTP connection to the guest server from the Mac, run `grafton t3 work --
 
 ## What the routing test covers
 
-[The T3 test](../tests/t3_nodes.py) prepares two VMs with distinct environment IDs, stops them, then starts concurrent SSH connections and T3 servers. Each thread runs a shell command that writes a unique marker. The test checks the markers inside their respective guests and checks that the host checkout stays unchanged. The provider response comes from a deterministic fixture inside each VM.
+[The T3 test](../tests/t3_nodes.py) prepares two VMs with distinct environment IDs, stops them, then starts concurrent SSH connections and T3 servers. Both threads run the same project script. Only the granted VM returns Mac command output. The test checks that the files stay in the correct VM and the Mac checkout stays clean.
+
+The instructions for the tool call come from a deterministic fixture in each VM. The [optional combined check](operations.md#test-mac-tools-and-mlx-together) runs Apple commands, reads the assigned Simulator’s status and sends a separate chat request to a real MLX service.

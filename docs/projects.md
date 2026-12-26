@@ -24,7 +24,7 @@ grafton version
 grafton doctor --json
 ```
 
-Expect `0.14.0` and a JSON response containing `"service":"running"`. Keep the PATH entry in your shell configuration if needed.
+Expect `0.14.1` and a JSON response containing `"service":"running"`. Keep the PATH entry in your shell configuration if needed.
 
 Setup builds the host executable and an arm64 Linux relay. It builds the `grafton-dev:0.3` developer image when absent and installs the executable under `~/.local/bin` with helpers under `~/.local/libexec/grafton`. The initial build needs internet access for build dependencies and images. Use `make setup PREFIX="$HOME/tools"` to choose a different prefix, then add its `bin` directory to PATH. Keep the install path stable because the project service and SSH configuration refer to it.
 

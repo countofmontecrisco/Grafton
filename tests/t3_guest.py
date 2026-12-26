@@ -44,6 +44,7 @@ class Responses(http.server.BaseHTTPRequestHandler):
             # A deterministic tool call proves that the T3 session's working directory
             # and execution engine are in this VM. No model or account is contacted.
             cmd = 'printf "%s\\n" "' + token + '" > route-result; pwd; hostname; id -un'
+            cmd += '; sh check-tools.sh >tool-result; printf "%s\\n" "$?" >tool-status; cat tool-result'
             supported = {"exec_command": {"cmd":cmd}, "shell_command": {"command":cmd},
                          "shell": {"command":["sh", "-c",cmd]}}
             tool = next((k for k in supported if k in names), None)

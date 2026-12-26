@@ -17,11 +17,19 @@ Grafton uses Apple Container to run Linux on an Apple silicon Mac. The C CLI han
 
 The optional [T3 node](nodes.md) uses SSH to run its server inside Linux. The SSH alias names one VM and pins the expected generation. A separate VM can have different files and policy even if both started from the same commit.
 
+## How a Mac tool appears in the VM
+
+The guest shell resolves `xcrun` on its ordinary `PATH`. A [small C client](../guest/mac.c) maps a supported argument list to an operation and sends an empty request through the project gateway. For example, `xcrun --sdk iphonesimulator --show-sdk-version` requests `ios-sdk`. The Mac validates the operation against the VM’s policy and returns the saved SDK version. [Simulator inventory](mac-broker.md#use-an-assigned-ios-simulator) uses a live, filtered result. The shell handles pipes and redirection entirely in the VM.
+
+[MLX](mlx.md) uses the same gateway with an HTTP interface. The guest sends the chat request to its own loopback address. The Mac checks the selected model and request budget, connects to the configured local service and relays the response.
+
 ## Moving data
 
 | Direction | Mechanism |
 | --- | --- |
 | Mac to guest | Git snapshot or bundle, explicit `put`, or read-only file grant |
+| Guest to Mac tools | Fixed operation selected by the guest client and checked by the Mac |
+| Guest to MLX | Chat input and output through the selected model’s local service |
 | Guest to Mac | Command output, explicit `pull`, or a proposed patch applied to a temporary Git index |
 | Guest to an approved external host | An explicitly granted CONNECT tunnel through the gateway |
 | Workspace to workspace | Operator-requested capture of `/workspace` into a temporary archive, extracted in new VMs |

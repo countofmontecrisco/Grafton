@@ -1,25 +1,67 @@
-# Read Mac tool versions from Linux
+# macOS command pass-through
 
-[Overview](../README.md) · [Access policy](api.md) · [Isolation checks](isolation.md)
+[Overview](../README.md) · [Grants](api.md) · [T3 sessions](nodes.md) · [Isolation](isolation.md)
 
-Grant `--mac-tools` to let one VM read four version strings. The Mac runs fixed probes when the gateway starts and stores the validated results in memory. The guest receives the saved values. It cannot choose a Mac executable, working directory, environment or extra arguments through this grant.
+An agent runs a project script inside its Linux VM. The script calls `xcrun` or `xcodebuild` by name, just as it would on a Mac. Grafton puts small command-line clients on the VM’s `PATH`. They handle the trip to the Mac and write the result back to the calling process. The agent never needs to select a host or start a second session.
 
-The Xcode and SDK probes require the full `/Applications/Xcode.app` installation. The iOS query also needs the iOS Simulator SDK. Run these commands on the Mac.
+## Enable the tools on the Mac
+
+Use a full Xcode installation at `/Applications/Xcode.app` with the iOS Simulator SDK for these examples. From a trusted Git repository, create a project and give it the Mac tools grant.
 
 ```sh
-grafton up versions --mac-tools
-grafton exec versions -- sw_vers -productVersion
-grafton exec versions -- xcodebuild -version
-grafton exec versions -- xcrun --sdk iphonesimulator --show-sdk-version
-grafton exec versions -- xcrun --sdk macosx --show-sdk-version
+grafton open . --name work --ready
+grafton configure work --mac-tools --idle-seconds 3600
+grafton open work
 ```
 
-Inside a shell in `versions`, run the same commands without the `grafton exec versions --` prefix. The commands are Linux clients that address the managed gateway on guest loopback. The host enforces the policy even when a caller skips the client.
+The first two commands prepare the project. The last opens its shell. If you already have a running project, inspect `grafton policy work` first. [Configuring a VM replaces its grants](api.md#change-access), including any MLX, file or network access you omit.
 
-## Change or remove the grant
+## Run a script in the VM
 
-To refresh versions after a toolchain change, restart the workspace with `grafton down versions` and `grafton resume versions`. A failed probe is unavailable to the guest.
+Run this in the guest shell, in a project script or in a T3 session attached to the same VM.
 
-Run `grafton configure versions` to clear the options on this example workspace. Subsequent version calls are denied. On an existing project, [repeat the options you want to keep](api.md#change-access).
+```sh
+sw_vers -productVersion
+xcodebuild -version
+xcrun --sdk macosx --show-sdk-version
+xcrun --sdk iphonesimulator --show-sdk-version > ios-sdk.txt
+cat ios-sdk.txt
+git status --short
+```
 
-[The gateway test](../tests/mac_gateway.py) reads all four versions, checks denial in a second VM, sends malformed requests and verifies revocation.
+The shell creates `ios-sdk.txt` in the VM’s current directory. A successful call returns zero. A denied, unavailable or unsupported call returns a nonzero status. As with any shell redirection, `>` can create an empty file even when a command fails.
+
+These four forms are the scope of `--mac-tools`. The Mac gathers and validates the versions when the project gateway starts. Parallel scripts can read the saved results without starting new Mac processes or consuming the rate limit for live Simulator calls. If Xcode changes, run `grafton down work` and `grafton resume work` on the Mac to refresh them. A failed probe stays unavailable until the next start.
+
+## Use an assigned iOS Simulator
+
+The operator chooses one available iOS Simulator on the Mac. Set `SIMULATOR_UDID` in the Mac shell to its UUID from Xcode’s Devices and Simulators window. This example keeps the version grant and adds read-only Simulator access.
+
+```sh
+grafton configure work --mac-tools --simulator "${SIMULATOR_UDID:?Set the simulator UUID}" --idle-seconds 3600
+grafton open work
+```
+
+Inside the VM, use the standard command.
+
+```sh
+xcrun simctl list devices -j
+```
+
+The JSON contains one device named `assigned`, its UUID, iOS runtime, availability and current state. The Mac filters out every other device, the original device name and host filesystem paths. The grant permits inventory only. It cannot launch an app or run a process on the Simulator.
+
+Only one Grafton workspace under the same Mac account can hold the assignment, even while stopped. Remove it before assigning the device elsewhere. Simulator grants cannot be combined with `--restore`.
+
+## Check or remove access
+
+On the Mac, inspect the current configuration and recent gateway requests. The final command removes all grants and keeps the one-hour idle interval.
+
+```sh
+grafton policy work
+grafton audit work
+grafton configure work --idle-seconds 3600
+```
+
+A command can remain on the guest’s `PATH` after revocation. The gateway on the Mac checks every call, including requests that bypass the client. It accepts a fixed operation name. A VM cannot supply a shell command, host path, custom environment, extra arguments or another device UUID. The grants above do not authorize Xcode builds or tests on the host.
+
+The [Mac gateway test](../tests/mac_gateway.py) checks the four versions, invalid calls, revocation and optional device isolation. The [T3 test](../tests/t3_nodes.py) runs an identical shell script in two projects and checks the results against the Mac. See [verification commands](operations.md#tests).

@@ -1,8 +1,18 @@
 # Grafton
 
-**Run a coding agent in its own Linux VM on your Apple silicon Mac.** Grafton copies the latest commit of a Git project into `/workspace`. Work there from a shell, send commands from a script, or connect a T3 session over SSH. Each VM keeps its files when you stop it.
+**Give a coding agent one project VM with the Mac tools it needs.** Grafton runs a Linux VM on your Apple silicon Mac. The agent works in `/workspace` from a shell or a T3 session. It uses the same commands in both.
 
-The default VM has no external network interface or mounted Mac folders. The agent can change its copy of the code. You review the result on the Mac and export it to a new local branch. Your current checkout and staging area stay in place.
+With **[macOS command pass-through](docs/mac-broker.md)** enabled, a project script can mix Linux and Apple commands in the same shell. Grafton handles the routing. The agent keeps its working directory, pipes and output files inside the VM.
+
+```sh
+git status --short
+xcodebuild -version
+xcrun --sdk iphonesimulator --show-sdk-version > ios-sdk.txt
+```
+
+You choose what the VM can use. The Mac tools grant covers macOS, Xcode and SDK versions. A separate Simulator grant lets `xcrun simctl` see one assigned device. **[MLX access](docs/mlx.md)** lets software in the VM send chat requests to an existing MLX service on the Mac through a local API. Model execution stays on the Mac.
+
+The default VM has no external network interface or mounted Mac folders. Grafton copies the latest Git commit into the VM. You review the agent’s changes and export them to a new local branch. Your checkout and staging area stay in place.
 
 ## Where Grafton saves time
 
@@ -36,7 +46,22 @@ You’re now in `/workspace` as `agent`, with sudo inside Linux. Try editing a f
 
 **Check what you share.** The first `open` copies committed files, including any tracked secrets. It leaves earlier commits and uncommitted edits behind. Reopening keeps the guest’s changes. See [selecting files](docs/workspaces.md#import-scope) to share a smaller snapshot.
 
+## Make Mac tools available in the VM
+
+For the fresh `work` project above, run this on the Mac after leaving the guest shell. The example needs full Xcode and the iOS Simulator SDK.
+
+```sh
+grafton configure work --mac-tools --idle-seconds 3600
+grafton open work
+```
+
+Run the opening example directly in that shell. A T3 agent can run the same script unchanged. Only the supported command forms cross the VM boundary. The grant gives the agent no Mac shell or permission to run project build scripts on the host.
+
+`configure` replaces the VM’s grants. For an existing project, check `grafton policy work` first and repeat the settings you want to keep. See [adding a Simulator](docs/mac-broker.md#use-an-assigned-ios-simulator) or [combining Mac tools and MLX](docs/mlx.md#grant-access-on-the-mac).
+
 ## Review and bring changes back
+
+After you exit the guest shell, run this on the Mac.
 
 ```sh
 grafton export work --review
@@ -63,7 +88,8 @@ This installs the T3 runtime inside the VM and adds `grafton-work` to your Mac�
 ## Documentation
 
 - [Install, open and reconnect](docs/projects.md) · [T3 and SSH](docs/nodes.md) · [CLI and session protocol](docs/cli.md)
-- [Git imports, forks, exports and cleanup](docs/workspaces.md) · [File and network grants](docs/api.md) · [Mac version queries](docs/mac-broker.md)
+- [macOS command pass-through and Simulator](docs/mac-broker.md) · [MLX from a VM](docs/mlx.md)
+- [Git imports, forks, exports and cleanup](docs/workspaces.md) · [File and network grants](docs/api.md)
 - [Isolation and trust boundaries](docs/isolation.md) · [How Grafton works](docs/design.md) · [APFS storage](docs/storage.md)
 - [Troubleshooting, tests and benchmarks](docs/operations.md)
 

@@ -382,12 +382,30 @@ class Adapters(unittest.TestCase):
         ]:
             request.headers[k] = v
         gateway.mac_tokens = 0
+        gateway.versions = {"os": (b"1.2.3\n", "text/plain")}
         with (
-            patch.dict(self.g, policy={"mac_tools": True}),
+            patch.dict(self.g, policy={"mac_tools": True, "simulator": "assigned"},
+                       mac_run=Mock(side_effect=AssertionError("unexpected live tool"))),
             patch("time.monotonic", return_value=gateway.mac_time),
         ):
+            with gateway.mac_lock:
+                self.g["Handler"].mac_request(request)
+            request.reply.assert_called_once_with(200, b"1.2.3\n", "text/plain")
+            request.send_error.assert_not_called()
+            self.assertEqual(gateway.mac_tokens, 0)
+            request.path = "/mac/v1/xcode"
+            self.g["Handler"].mac_request(request)
+            request.send_error.assert_called_once_with(502)
+            request.send_error.reset_mock()
+            request.path = "/mac/v1/devices"
             self.g["Handler"].mac_request(request)
             request.send_error.assert_called_once_with(429)
+            request.send_error.reset_mock()
+            request.path = "/mac/v1/os"
+            self.g["policy"]["mac_tools"] = False
+            self.g["Handler"].mac_request(request)
+            request.send_error.assert_called_once_with(403)
+            self.assertEqual(request.reply.call_count, 1)
 
     def test_mac_output_limits(self):
         with self.assertRaises(ValueError):
