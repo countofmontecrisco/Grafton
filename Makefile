@@ -41,6 +41,10 @@ native: .build/grafton-peer.dylib .build/grafton-vz .build/grafton-worker
 .build/relay.h: .build/relay
 	xxd -i -n relay $< | sed 's/^unsigned/static const unsigned/' > $@
 
+.build/put.h: guest/put.sh
+	@mkdir -p .build
+	@{ cat $<; printf '\000'; } | xxd -i -n put_script > $@
+
 .build/controller.h: control/embed.py control/manager.py control/scoped_mlx.py control/t3_node.py guest/t3-node.sh guest/browse.js guest/mac.c image/coder.c
 	@mkdir -p .build
 	@python3 control/embed.py > .build/controller.bin
@@ -53,7 +57,7 @@ test-codex: grafton
 image:
 	container build -t grafton-dev:0.3 -f image/Containerfile image
 
-grafton: .build/controller.h $(SRC) src/app.h src/session.h src/requests.h src/wire.h .build/relay.h
+grafton: .build/controller.h $(SRC) src/app.h src/session.h src/requests.h src/wire.h .build/relay.h .build/put.h
 	$(CC) $(WARN) $(CFLAGS) -I.build -I$(JSON_C)/include $(SRC) $(JSON_C)/lib/libjson-c.a -lcurl -o $@
 
 install: grafton native
@@ -74,7 +78,7 @@ bench-session: grafton native
 	python3 tests/bench_session.py
 bench-agent: grafton native
 	python3 tests/bench_agent.py
-sanitize: .build/relay.h .build/controller.h
+sanitize: .build/relay.h .build/controller.h .build/put.h
 	$(CC) $(WARN) -g -O1 -fsanitize=address,undefined -Isrc tests/protocol.c -o .build/protocol-test
 	.build/protocol-test
 	$(CC) $(WARN) -g -O1 -fsanitize=address,undefined -Inative tests/channel.c -o .build/channel-test

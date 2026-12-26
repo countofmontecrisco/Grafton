@@ -48,7 +48,7 @@ Run these targets from source after setup. Use a logged-in Mac account with Appl
 
 | Command | What it checks |
 | --- | --- |
-| `make test` | C protocol framing, controller tests, standalone VM lifecycle, stream handling, file relay and refusals |
+| `make test` | C protocol framing, controller tests, standalone VM lifecycle, stream handling, upload integrity, competing writers and file relay |
 | `make test-projects` | Git snapshot, command output, SSH wake-up, profile safety and tree approval |
 | `make test-t3` | Two guest T3 servers over SSH, one shared test script, separate thread results and Mac access in only one VM |
 | `make test-isolation` | Guest root boundaries and sibling grant denial |

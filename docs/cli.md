@@ -22,7 +22,7 @@ Use `grafton exec work -- COMMAND ARG...` for a single command in `/workspace`. 
 
 `exec` returns the command's exit status. `grafton shell work` opens a shell in a running VM. `grafton open work` also handles waking a stopped project. Interactive terminals receive raw guest output. Use pipes for binary streams.
 
-With a terminal attached, `open` starts a Bash login shell. When you pipe a script into `open`, Bash reads it without running login or logout hooks. The direct `grafton shell work` command uses `/bin/sh`. Set any environment variables your script needs explicitly.
+With a terminal attached, `open` starts a Bash login shell. When you pipe a script into `open`, Bash reads it without running login or logout hooks. Running `grafton shell work` directly from your Mac normally starts `/bin/sh`. Set any environment variables your script needs explicitly.
 
 Already in the VM through `open`, SSH or T3? Run commands directly. With `--mac-tools` enabled, `xcodebuild -version` works in the same shell as `git status`. [Mac command pass-through](mac-broker.md) lists the supported forms.
 
@@ -67,9 +67,11 @@ printf 'hello\n' | grafton put work greeting.txt
 grafton pull work greeting.txt
 ```
 
-The guest helper refuses to overwrite an existing file on upload and refuses a symlink on download. Metadata is not copied. Interrupted uploads can leave partial files. Inspect downloaded content before using it.
+`put` streams into a temporary file in the VM. The guest checks the SHA-256 digest against the bytes the Mac read from stdin, then creates the requested filename without overwriting an existing entry. Grafton waits for confirmation before returning success. If the connection breaks during confirmation, check the destination before retrying. A stopped producer can still send a shorter input than you intended. Check its exit status too.
 
-During release testing, one large stdin transfer through `exec` ended early in the VM. Compare SHA-256 checksums after sending large files through `exec` or `put`. [T3 setup](nodes.md#runtime-versions) checks its archive automatically before extraction.
+`pull` refuses a symlink and checks the byte count reported by the guest. File metadata stays behind. Treat downloads as untrusted because a compromised VM can change or misreport its own files.
+
+For file transfers, prefer `put` over piping data through `exec`. During release testing, a large `exec` input stream ended early in the VM. [T3 setup](nodes.md#runtime-versions) verifies its own archive before extraction.
 
 ## Inspect a guest web application
 
@@ -96,6 +98,8 @@ This example needs an input, button and heading. Each call launches a fresh brow
 ## Standalone VMs
 
 For a simple command without a Git project, `create` starts a Linux VM using `python:3.12-slim` with 2 CPUs and 1024 MiB. It accepts `--image`, `--cpus` and `--memory` in MiB. The developer workspace service and session worker belong to managed projects.
+
+For `put` on a custom image, the [guest receiver](../guest/put.sh) uses `/bin/sh`, `mktemp`, `dd` with `iflag=fullblock status=none`, `sha256sum`, `ln -T` and `rm`. The workspace must support hard links.
 
 ```sh
 grafton create demo

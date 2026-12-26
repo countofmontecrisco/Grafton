@@ -1,7 +1,11 @@
 #include "app.h"
+#include "put.h"
 #include "session.h"
+#include "wire.h"
+#include <CommonCrypto/CommonDigest.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <stdarg.h>
 #include <sys/file.h>
 #include <sys/stat.h>
@@ -159,6 +163,67 @@ static void mlx(int n, char **args) {
     execvp(server[0], server);
     fail("Cannot launch mlx_lm.server (%s). Activate an MLX LM environment first.",
          strerror(errno));
+}
+
+// Frame stdin in one pass, including non-seekable pipes. Don't send EOF until
+// the guest has verified the digest and linked the file into the workspace.
+static void put_file(char **args) {
+    int data[2], reply[2];
+    if (pipe(data) || pipe(reply))
+        fail("Cannot open transfer pipes");
+    pid_t pid = spawn(args, data[0], reply[1]);
+    close(data[0]);
+    close(reply[1]);
+    signal(SIGPIPE, SIG_IGN);
+    char status;
+    alarm(60);
+    if (!read_all(reply[0], &status, 1) || (status != 'R' && status != 'E'))
+        fail("Cannot start upload");
+    if (status == 'E') {
+        close(data[1]);
+        close(reply[0]);
+        finish(pid);
+        fprintf(stderr, "grafton: File already exists in /workspace\n");
+        exit(2);
+    }
+    CC_SHA256_CTX hash;
+    CC_SHA256_Init(&hash);
+    const size_t block = 1024 * 1024;
+    unsigned char *buf = malloc(block);
+    if (!buf)
+        fail("Out of memory");
+    for (;;) {
+        alarm(0); // The operator's stdin can legitimately pause.
+        size_t n = fread(buf, 1, block, stdin);
+        if (ferror(stdin))
+            fail("Cannot read upload input");
+        alarm(60);
+        if (!n)
+            break;
+        char line[32];
+        int len = snprintf(line, sizeof line, "%zu\n", n);
+        CC_SHA256_Update(&hash, buf, (CC_LONG)n);
+        if (len <= 0 || (size_t)len >= sizeof line || !write_all(data[1], line, (size_t)len) ||
+            !write_all(data[1], buf, n))
+            fail("Incomplete upload");
+    }
+    free(buf);
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256_Final(digest, &hash);
+    char end[2 + sizeof digest * 2 + 1] = "0\n";
+    const char hex[] = "0123456789abcdef";
+    for (size_t i = 0; i < sizeof digest; i++) {
+        end[2 + i * 2] = hex[digest[i] >> 4];
+        end[3 + i * 2] = hex[digest[i] & 15];
+    }
+    end[sizeof end - 1] = '\n';
+    alarm(600); // Allow the guest to checksum a large file.
+    if (!write_all(data[1], end, sizeof end) || !read_all(reply[0], &status, 1) || status != 'K')
+        fail("Upload failed before confirmation. Check the guest file before retrying.");
+    close(data[1]);
+    close(reply[0]);
+    finish(pid);
+    alarm(0);
 }
 
 // Keep the guest alive until the final byte crosses the runtime's output pipe.
@@ -320,15 +385,18 @@ static void attach(char *cmd, char *id, int n, char **args, bool managed) {
             a[i++] = "/bin/sh";
         if (!shell) {
             a[i++] = "-c";
-            a[i++] = put ? "set -C; umask 077; cat > \"$1\""
+            a[i++] = put ? (char *)put_script
                          : "test -f \"$1\" && test ! -L \"$1\" && stat -c %s \"$1\" && cat \"$1\" "
                            "&& read -r ack";
             a[i++] = APP;
             a[i++] = args[0];
         }
     }
-    if (!shell && !exec && !put) {
-        pull_file(a);
+    if (!shell && !exec) {
+        if (put)
+            put_file(a);
+        else
+            pull_file(a);
         free(a);
         return;
     }

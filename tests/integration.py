@@ -1,4 +1,5 @@
 """Live, offline black-box tests. Only own this run's randomly named VM."""
+import hashlib
 import http.server
 import json
 import os
@@ -107,6 +108,47 @@ class Grafton(unittest.TestCase):
         run("exec", name, "--", "true", code=1)
         run("stop", name, code=1)
         self.assertNotIn(name, [v["name"] for v in json.loads(run("ls", "--json"))])
+
+    def test_upload(self):
+        name = 'test-' + secrets.token_hex(6)
+        run('create', name)
+        self.addCleanup(run, 'delete', name, '--yes')
+        self.addCleanup(run, 'stop', name)
+
+        def guest(*args):
+            return run('exec', name, '--', *args)
+
+        # Exercise the actual guest receiver with deliberately broken frames.
+        script = (pathlib.Path(__file__).resolve().parents[1] / 'guest' / 'put.sh').read_text()
+        receiver = [CLI, 'exec', name, '--', 'sh', '-c', script, 'put', 'target']
+        end = b'0\n' + hashlib.sha256(b'abc').hexdigest().encode() + b'\n'
+        for body in (b'3\nab', b'3\nabc', b'3\nabc' + end[:-1], b'3\nabd' + end,
+                     b'1048577\n', b'bad\n'):
+            result = subprocess.run(receiver, input=body, capture_output=True, timeout=15)
+            self.assertNotEqual(result.returncode, 0, body)
+            self.assertEqual(result.stdout, b'R')
+            self.assertEqual(guest('ls', '-A'), b'')
+
+        # A second writer can win after the first writer's existence check.
+        with subprocess.Popen(receiver, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE) as pending:
+            self.assertTrue(select.select([pending.stdout], [], [], 10)[0])
+            self.assertEqual(pending.stdout.read(1), b'R')
+            run('put', name, 'target', data=b'winner')
+            out, _ = pending.communicate(b'3\nabc' + end, timeout=15)
+            self.assertNotEqual(pending.returncode, 0)
+            self.assertEqual(out, b'')
+        self.assertEqual(guest('ls', '-A'), b'target\n')
+        self.assertEqual(run('pull', name, 'target'), b'winner')
+        self.assertEqual(guest('stat', '-c', '%a', 'target'), b'600\n')
+        guest('ln', '-s', 'absent', 'link')
+        run('put', name, 'link', data=b'blocked', code=2)
+        guest('test', '!', '-e', 'absent')
+        for size in (0, 1048576, 2097155):
+            filename = 'data-' + str(size)
+            blob = os.urandom(size)
+            self.assertEqual(run('put', name, filename, data=blob), b'')
+            self.assertEqual(run('pull', name, filename), blob)
 
     def test_workspace(self):
         name = 'test-' + secrets.token_hex(6)

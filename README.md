@@ -2,7 +2,7 @@
 
 **Run Linux and supported Mac commands in one agent sandbox.** Grafton gives each project a Linux VM on your Apple silicon Mac. The agent works in `/workspace` from a shell or a T3 session. It uses the same commands in both.
 
-With **[macOS command pass-through](docs/mac-broker.md)** enabled, a project script can mix Linux and Apple commands in the same shell. Grafton handles the routing. The agent keeps its working directory, pipes and output files inside the VM.
+With **[macOS command pass-through](docs/mac-broker.md)** enabled, a project script can mix Linux and Apple commands in the same shell. Grafton puts the familiar command names on the VM’s `PATH` and routes supported calls to the Mac automatically. The working directory, pipes and output files stay inside the VM.
 
 ```sh
 git status --short
