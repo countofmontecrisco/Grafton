@@ -63,6 +63,8 @@ grafton pull work greeting.txt
 
 The guest helper refuses to overwrite an existing file on upload and refuses a symlink on download. Metadata is not copied. Interrupted uploads can leave partial files. Inspect downloaded content before using it.
 
+During release testing, one large stdin transfer through `exec` ended early in the VM. Compare SHA-256 checksums after sending large files through `exec` or `put`. [T3 setup](nodes.md#runtime-versions) checks its archive automatically before extraction.
+
 ## Inspect a guest web application
 
 With an HTTP server already running on guest port 8844, run
